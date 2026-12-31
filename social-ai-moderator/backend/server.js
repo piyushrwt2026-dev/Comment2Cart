@@ -90,34 +90,41 @@ async function processCommentWithAI({ platform, username, commentText, isRealEve
 }
 
 // Instagram Graph API Real Action Executor (https://instagram.com)
+// Instagram Graph API Real Action Executor
 async function executeMetaAction(commentId, aiLog, accessToken) {
   if (!accessToken || !commentId) return;
-  const igBaseUrl = 'https://instagram.com';
+  
+  // Auto-detect domain based on token prefix (IGAA = https://instagram.com, EAA = https://facebook.com)
+  const isIgLoginToken = accessToken.startsWith('IG');
+  const baseUrl = isIgLoginToken 
+    ? 'https://instagram.com' 
+    : 'https://facebook.com';
+
+  console.log(`Executing ${aiLog.action} via ${baseUrl} for comment ${commentId}`);
 
   try {
     if (aiLog.action === 'HIDE') {
-      const res = await fetch(`${igBaseUrl}/${commentId}?hide=true&access_token=${accessToken}`, {
+      const param = isIgLoginToken ? 'hide=true' : 'is_hidden=true';
+      const res = await fetch(`${baseUrl}/${commentId}?${param}&access_token=${accessToken}`, {
         method: 'POST'
       });
-      const text = await res.text();
-      console.log('IG Hide Response:', text);
+      console.log('IG Hide Status:', res.status, await res.text());
 
     } else if (aiLog.action === 'REPLY') {
-      const res = await fetch(`${igBaseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, {
+      const res = await fetch(`${baseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, {
         method: 'POST'
       });
-      const text = await res.text();
-      console.log('IG Reply Response:', text);
+      console.log('IG Reply Status:', res.status, await res.text());
 
     } else if (aiLog.action === 'DM_AND_REPLY') {
       // 1. Public Reply
-      const replyRes = await fetch(`${igBaseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, {
+      const replyRes = await fetch(`${baseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, {
         method: 'POST'
       });
-      console.log('IG Public Reply Response:', await replyRes.text());
+      console.log('IG Public Reply Status:', replyRes.status, await replyRes.text());
 
       // 2. Private Reply (DM via comment_id)
-      const dmRes = await fetch(`${igBaseUrl}/me/messages?access_token=${accessToken}`, {
+      const dmRes = await fetch(`${baseUrl}/me/messages?access_token=${accessToken}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -125,7 +132,7 @@ async function executeMetaAction(commentId, aiLog, accessToken) {
           message: { text: aiLog.privateDM }
         })
       });
-      console.log('IG Private DM Response:', await dmRes.text());
+      console.log('IG Private DM Status:', dmRes.status, await dmRes.text());
     }
   } catch (err) {
     console.error('Instagram Graph API Error:', err);
