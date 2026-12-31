@@ -3,7 +3,6 @@ import './App.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
-
 function App() {
   // Brand & Product Catalog State
   const [brandName, setBrandName] = useState('');
@@ -11,6 +10,11 @@ function App() {
   const [knowledgeBase, setKnowledgeBase] = useState('');
   const [products, setProducts] = useState([]);
   const [savingBrand, setSavingBrand] = useState(false);
+
+  // Meta Live Integration State
+  const [metaAccessToken, setMetaAccessToken] = useState('');
+  const [metaVerifyToken, setMetaVerifyToken] = useState('comment2cart_secret_2026');
+  const [isLiveMode, setIsLiveMode] = useState(false);
 
   // New Product Form State
   const [prodName, setProdName] = useState('');
@@ -29,18 +33,29 @@ function App() {
   const [filter, setFilter] = useState('ALL');
 
   const fetchBrand = async () => {
-    const res = await fetch(`${API_URL}/brand`);
-    const data = await res.json();
-    setBrandName(data.brandName);
-    setBrandVoice(data.brandVoice);
-    setKnowledgeBase(data.knowledgeBase);
-    setProducts(data.products || []);
+    try {
+      const res = await fetch(`${API_URL}/brand`);
+      const data = await res.json();
+      setBrandName(data.brandName || '');
+      setBrandVoice(data.brandVoice || '');
+      setKnowledgeBase(data.knowledgeBase || '');
+      setProducts(data.products || []);
+      setMetaAccessToken(data.metaAccessToken || '');
+      setMetaVerifyToken(data.metaVerifyToken || 'comment2cart_secret_2026');
+      setIsLiveMode(Boolean(data.isLiveMode));
+    } catch (err) {
+      console.error('Error fetching brand:', err);
+    }
   };
 
   const fetchLogs = async () => {
-    const res = await fetch(`${API_URL}/logs`);
-    const data = await res.json();
-    setLogs(data);
+    try {
+      const res = await fetch(`${API_URL}/logs`);
+      const data = await res.json();
+      setLogs(data);
+    } catch (err) {
+      console.error('Error fetching logs:', err);
+    }
   };
 
   useEffect(() => {
@@ -65,13 +80,25 @@ function App() {
   const handleSaveBrand = async (e) => {
     e.preventDefault();
     setSavingBrand(true);
-    await fetch(`${API_URL}/brand`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ brandName, brandVoice, knowledgeBase, products })
-    });
+    try {
+      await fetch(`${API_URL}/brand`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brandName,
+          brandVoice,
+          knowledgeBase,
+          products,
+          metaAccessToken,
+          metaVerifyToken,
+          isLiveMode
+        })
+      });
+      alert('Brand Brain, Catalog & Live Meta Settings Saved!');
+    } catch  {
+      alert('Failed to save settings!');
+    }
     setSavingBrand(false);
-    alert('Brand Brain & Product Catalog Saved!');
   };
 
   const handleSimulateComment = async (e) => {
@@ -88,8 +115,8 @@ function App() {
       const newLog = await res.json();
       setLogs([newLog, ...logs]);
       setCommentText('');
-    } catch {
-      alert('Error processing comment! Check backend terminal.');
+    } catch  {
+      alert('Error processing comment! Check backend server.');
     }
     setLoading(false);
   };
@@ -117,7 +144,9 @@ function App() {
             Autonomous Comment Moderation, Product Matching & DM Lead Capture
           </p>
         </div>
-        <span className="badge">SaaS Engine v2.0</span>
+        <span className="badge">
+          {isLiveMode ? '🟢 Live Instagram Connected' : '🟡 Simulator Mode'}
+        </span>
       </div>
 
       {/* Live ROI & Moderation Analytics Bar */}
@@ -141,12 +170,36 @@ function App() {
       </div>
 
       <div className="grid">
-        {/* Column 1: Brand Brain & Product Catalog */}
+        {/* Column 1: Brand Brain, Catalog & Live Meta Connect */}
         <div className="card">
           <div className="card-header">
-            <h2>1. Brand Brain & Catalog</h2>
+            <h2>1. Brand Brain & Meta API</h2>
           </div>
           <form onSubmit={handleSaveBrand} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            {/* Live Instagram / Meta Integration Box */}
+            <div className="meta-box">
+              <strong style={{ fontSize: '0.88rem', color: '#38bdf8' }}>
+                🔗 Live Instagram / Meta Connect
+              </strong>
+              <div>
+                <label>Meta / Instagram Access Token</label>
+                <input
+                  type="password"
+                  placeholder="Paste your Meta Access Token here..."
+                  value={metaAccessToken}
+                  onChange={(e) => setMetaAccessToken(e.target.value)}
+                />
+              </div>
+              <label className="toggle-row">
+                <input
+                  type="checkbox"
+                  checked={isLiveMode}
+                  onChange={(e) => setIsLiveMode(e.target.checked)}
+                />
+                <span>Enable Real Auto-Reply, Hide & DM on Instagram</span>
+              </label>
+            </div>
+
             <div>
               <label>Brand Name</label>
               <input value={brandName} onChange={(e) => setBrandName(e.target.value)} required />
@@ -194,7 +247,7 @@ function App() {
             </div>
 
             <button type="submit" disabled={savingBrand}>
-              {savingBrand ? 'Saving...' : 'Save Brand & Catalog'}
+              {savingBrand ? 'Saving...' : 'Save All Settings'}
             </button>
           </form>
         </div>
@@ -271,11 +324,12 @@ function App() {
         <div className="card">
           <div className="card-header">
             <h2>3. AI Action Logs ({filteredLogs.length})</h2>
-            {logs.length > 0 && (
-              <button type="button" className="btn-danger" onClick={handleClearLogs}>
-                Clear
-              </button>
-            )}
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button type="button" className="btn-secondary" onClick={fetchLogs}>↻ Refresh</button>
+              {logs.length > 0 && (
+                <button type="button" className="btn-danger" onClick={handleClearLogs}>Clear</button>
+              )}
+            </div>
           </div>
 
           {/* Filter Tabs */}
@@ -299,7 +353,11 @@ function App() {
             {filteredLogs.map((log) => (
               <div key={log._id} className="log-item">
                 <div className="log-top">
-                  <strong>@{log.username} <span style={{ color: '#64748b', fontWeight: 'normal' }}>({log.platform})</span></strong>
+                  <div>
+                    <strong>@{log.username}</strong>{' '}
+                    <span style={{ color: '#64748b', fontSize: '0.8rem' }}>({log.platform})</span>
+                    {log.isRealEvent && <span className="live-badge">LIVE IG</span>}
+                  </div>
                   <span className={`action-tag ${log.action}`}>{log.action}</span>
                 </div>
                 <p style={{ color: '#cbd5e1' }}>"{log.commentText}"</p>
