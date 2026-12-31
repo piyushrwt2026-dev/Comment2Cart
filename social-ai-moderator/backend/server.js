@@ -78,20 +78,35 @@ async function processCommentWithAI({ platform, username, commentText, isRealEve
 }
 
 // Meta Graph API Real Action Executor
+// Meta Graph API Real Action Executor (Instagram Graph API v21.0)
 async function executeMetaAction(commentId, aiLog, accessToken) {
   if (!accessToken || !commentId) return;
-  const baseUrl = 'https://facebook.com';
+  const igBaseUrl = 'https://instagram.com';
 
   try {
     if (aiLog.action === 'HIDE') {
-      await fetch(`${baseUrl}/${commentId}?is_hidden=true&access_token=${accessToken}`, { method: 'POST' });
+      const res = await fetch(`${igBaseUrl}/${commentId}?hide=true&access_token=${accessToken}`, {
+        method: 'POST'
+      });
+      const data = await res.json();
+      console.log('IG Hide Response:', data);
+
     } else if (aiLog.action === 'REPLY') {
-      await fetch(`${baseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, { method: 'POST' });
+      const res = await fetch(`${igBaseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, {
+        method: 'POST'
+      });
+      const data = await res.json();
+      console.log('IG Reply Response:', data);
+
     } else if (aiLog.action === 'DM_AND_REPLY') {
       // 1. Public Reply
-      await fetch(`${baseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, { method: 'POST' });
+      const replyRes = await fetch(`${igBaseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, {
+        method: 'POST'
+      });
+      console.log('IG Public Reply Response:', await replyRes.json());
+
       // 2. Private Reply (DM via comment_id)
-      await fetch(`${baseUrl}/me/messages?access_token=${accessToken}`, {
+      const dmRes = await fetch(`${igBaseUrl}/me/messages?access_token=${accessToken}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -99,12 +114,13 @@ async function executeMetaAction(commentId, aiLog, accessToken) {
           message: { text: aiLog.privateDM }
         })
       });
+      console.log('IG Private DM Response:', await dmRes.json());
     }
-    console.log(`Meta Action Executed: ${aiLog.action} on comment ${commentId}`);
   } catch (err) {
-    console.error('Meta Graph API Error:', err);
+    console.error('Instagram Graph API Error:', err);
   }
 }
+
 
 // 1. Brand & Meta Settings Get/Update
 app.get('/api/brand', async (req, res) => {
