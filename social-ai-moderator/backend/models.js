@@ -14,6 +14,9 @@ const brandSchema = new mongoose.Schema({
     type: String, 
     default: "Free delivery above Rs. 499. 7-day easy return policy. Cash on Delivery available across India." 
   },
+  metaVerifyToken: { type: String, default: "comment2cart_secret_2026" },
+  metaAccessToken: { type: String, default: "" },
+  isLiveMode: { type: Boolean, default: false },
   products: {
     type: [productSchema],
     default: [
@@ -42,6 +45,7 @@ const commentLogSchema = new mongoose.Schema({
   publicReply: String,
   privateDM: String,
   reason: String,
+  isRealEvent: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
 
