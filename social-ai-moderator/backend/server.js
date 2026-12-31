@@ -91,21 +91,16 @@ async function processCommentWithAI({ platform, username, commentText, isRealEve
 
 // Instagram Graph API Real Action Executor (https://instagram.com)
 // Instagram Graph API Real Action Executor
+// Meta Graph API Real Action Executor (v21.0)
 async function executeMetaAction(commentId, aiLog, accessToken) {
   if (!accessToken || !commentId) return;
-  
-  // Auto-detect domain based on token prefix (IGAA = https://instagram.com, EAA = https://facebook.com)
-  const isIgLoginToken = accessToken.startsWith('IG');
-  const baseUrl = isIgLoginToken 
-    ? 'https://instagram.com' 
-    : 'https://facebook.com';
+  const baseUrl = 'https://facebook.com';
 
   console.log(`Executing ${aiLog.action} via ${baseUrl} for comment ${commentId}`);
 
   try {
     if (aiLog.action === 'HIDE') {
-      const param = isIgLoginToken ? 'hide=true' : 'is_hidden=true';
-      const res = await fetch(`${baseUrl}/${commentId}?${param}&access_token=${accessToken}`, {
+      const res = await fetch(`${baseUrl}/${commentId}?is_hidden=true&access_token=${accessToken}`, {
         method: 'POST'
       });
       console.log('IG Hide Status:', res.status, await res.text());
@@ -135,9 +130,10 @@ async function executeMetaAction(commentId, aiLog, accessToken) {
       console.log('IG Private DM Status:', dmRes.status, await dmRes.text());
     }
   } catch (err) {
-    console.error('Instagram Graph API Error:', err);
+    console.error('Meta Graph API Error:', err);
   }
 }
+
 
 // 1. Brand & Meta Settings Get/Update
 app.get('/api/brand', async (req, res) => {
