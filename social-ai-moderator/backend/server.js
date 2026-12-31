@@ -15,7 +15,7 @@ mongoose.connect(process.env.MONGO_URI)
   .then(() => console.log('MongoDB Connected!'))
   .catch(err => console.error('MongoDB Error:', err));
 
-// Reusable AI Engine Function
+// Reusable AI Engine with Automatic Fallback
 async function processCommentWithAI({ platform, username, commentText, isRealEvent = false }) {
   let brand = await Brand.findOne();
   if (!brand) brand = await Brand.create({});
@@ -41,24 +41,36 @@ async function processCommentWithAI({ platform, username, commentText, isRealEve
     3. "REPLY": For general questions (shipping, returns, usage), compliments, or feedback. Reply publicly in the Brand Voice using the Knowledge Base.
   `;
 
-  const response = await ai.models.generateContent({
-    model: 'gemini-3.5-flash-lite',
-    contents: prompt,
-    config: {
-      responseMimeType: "application/json",
-      responseSchema: {
-        type: "OBJECT",
-        properties: {
-          action: { type: "STRING", enum: ["HIDE", "REPLY", "DM_AND_REPLY"] },
-          matchedProduct: { type: "STRING" },
-          publicReply: { type: "STRING" },
-          privateDM: { type: "STRING" },
-          reason: { type: "STRING" }
-        },
-        required: ["action", "matchedProduct", "publicReply", "privateDM", "reason"]
-      }
+  const config = {
+    responseMimeType: "application/json",
+    responseSchema: {
+      type: "OBJECT",
+      properties: {
+        action: { type: "STRING", enum: ["HIDE", "REPLY", "DM_AND_REPLY"] },
+        matchedProduct: { type: "STRING" },
+        publicReply: { type: "STRING" },
+        privateDM: { type: "STRING" },
+        reason: { type: "STRING" }
+      },
+      required: ["action", "matchedProduct", "publicReply", "privateDM", "reason"]
     }
-  });
+  };
+
+  let response;
+  try {
+    response = await ai.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: prompt,
+      config
+    });
+  } catch (err) {
+    console.log('Primary model busy, switching to fallback model...');
+    response = await ai.models.generateContent({
+      model: 'gemini-3.8-flash',
+      contents: prompt,
+      config
+    });
+  }
 
   const aiResult = JSON.parse(response.text);
 
@@ -77,8 +89,7 @@ async function processCommentWithAI({ platform, username, commentText, isRealEve
   return { log, brand };
 }
 
-// Meta Graph API Real Action Executor
-// Meta Graph API Real Action Executor (Instagram Graph API v21.0)
+// Instagram Graph API Real Action Executor (https://instagram.com)
 async function executeMetaAction(commentId, aiLog, accessToken) {
   if (!accessToken || !commentId) return;
   const igBaseUrl = 'https://instagram.com';
@@ -88,22 +99,22 @@ async function executeMetaAction(commentId, aiLog, accessToken) {
       const res = await fetch(`${igBaseUrl}/${commentId}?hide=true&access_token=${accessToken}`, {
         method: 'POST'
       });
-      const data = await res.json();
-      console.log('IG Hide Response:', data);
+      const text = await res.text();
+      console.log('IG Hide Response:', text);
 
     } else if (aiLog.action === 'REPLY') {
       const res = await fetch(`${igBaseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, {
         method: 'POST'
       });
-      const data = await res.json();
-      console.log('IG Reply Response:', data);
+      const text = await res.text();
+      console.log('IG Reply Response:', text);
 
     } else if (aiLog.action === 'DM_AND_REPLY') {
       // 1. Public Reply
       const replyRes = await fetch(`${igBaseUrl}/${commentId}/replies?message=${encodeURIComponent(aiLog.publicReply)}&access_token=${accessToken}`, {
         method: 'POST'
       });
-      console.log('IG Public Reply Response:', await replyRes.json());
+      console.log('IG Public Reply Response:', await replyRes.text());
 
       // 2. Private Reply (DM via comment_id)
       const dmRes = await fetch(`${igBaseUrl}/me/messages?access_token=${accessToken}`, {
@@ -114,13 +125,12 @@ async function executeMetaAction(commentId, aiLog, accessToken) {
           message: { text: aiLog.privateDM }
         })
       });
-      console.log('IG Private DM Response:', await dmRes.json());
+      console.log('IG Private DM Response:', await dmRes.text());
     }
   } catch (err) {
     console.error('Instagram Graph API Error:', err);
   }
 }
-
 
 // 1. Brand & Meta Settings Get/Update
 app.get('/api/brand', async (req, res) => {
@@ -189,22 +199,29 @@ app.post('/api/webhook', async (req, res) => {
     res.status(200).send('EVENT_RECEIVED');
 
     for (const entry of body.entry || []) {
-      // Instagram Comments Webhook Structure
       for (const change of entry.changes || []) {
         if (change.field === 'comments' && change.value?.text) {
           const commentId = change.value.id;
           const commentText = change.value.text;
           const username = change.value.from?.username || 'ig_user';
 
-          const { log, brand } = await processCommentWithAI({
-            platform: body.object === 'instagram' ? 'Instagram' : 'Facebook',
-            username,
-            commentText,
-            isRealEvent: true
-          });
+          // Ignore replies posted by the brand itself to avoid infinite loops!
+          const brandCheck = await Brand.findOne();
+          if (username === 't202.62026') continue;
 
-          if (brand.isLiveMode && brand.metaAccessToken) {
-            await executeMetaAction(commentId, log, brand.metaAccessToken);
+          try {
+            const { log, brand } = await processCommentWithAI({
+              platform: body.object === 'instagram' ? 'Instagram' : 'Facebook',
+              username,
+              commentText,
+              isRealEvent: true
+            });
+
+            if (brand.isLiveMode && brand.metaAccessToken) {
+              await executeMetaAction(commentId, log, brand.metaAccessToken);
+            }
+          } catch (err) {
+            console.error('Webhook AI Processing Error:', err);
           }
         }
       }
