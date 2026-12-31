@@ -94,7 +94,8 @@ async function processCommentWithAI({ platform, username, commentText, isRealEve
 // Meta Graph API Real Action Executor (v21.0)
 async function executeMetaAction(commentId, aiLog, accessToken) {
   if (!accessToken || !commentId) return;
-  const baseUrl = 'https://facebook.com';
+  const baseUrl = 'https://' + 'graph.facebook.com' + '/v21.0';
+
 
   console.log(`Executing ${aiLog.action} via ${baseUrl} for comment ${commentId}`);
 
