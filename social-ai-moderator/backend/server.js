@@ -92,16 +92,16 @@ async function processCommentWithAI({ platform, username, commentText, isRealEve
 // Instagram Graph API Real Action Executor (https://instagram.com)
 // Instagram Graph API Real Action Executor
 // Meta Graph API Real Action Executor (v21.0)
-async function executeMetaAction(commentId, aiLog, accessToken) {
+// Meta Graph API Real Action Executor (v21.0)
+async function executeMetaAction(commentId, aiLog, accessToken, igUserId) {
   if (!accessToken || !commentId) return;
   const baseUrl = 'https://' + 'graph.facebook.com' + '/v21.0';
 
-
-  console.log(`Executing ${aiLog.action} via ${baseUrl} for comment ${commentId}`);
+  console.log(`Executing ${aiLog.action} for comment ${commentId} (IG User: ${igUserId})`);
 
   try {
     if (aiLog.action === 'HIDE') {
-      const res = await fetch(`${baseUrl}/${commentId}?is_hidden=true&access_token=${accessToken}`, {
+      const res = await fetch(`${baseUrl}/${commentId}?hide=true&access_token=${accessToken}`, {
         method: 'POST'
       });
       console.log('IG Hide Status:', res.status, await res.text());
@@ -119,8 +119,9 @@ async function executeMetaAction(commentId, aiLog, accessToken) {
       });
       console.log('IG Public Reply Status:', replyRes.status, await replyRes.text());
 
-      // 2. Private Reply (DM via comment_id)
-      const dmRes = await fetch(`${baseUrl}/me/messages?access_token=${accessToken}`, {
+      // 2. Private Reply (DM via IG Business Account ID)
+      const targetId = igUserId || 'me';
+      const dmRes = await fetch(`${baseUrl}/${targetId}/messages?access_token=${accessToken}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -205,6 +206,7 @@ app.post('/api/webhook', async (req, res) => {
     for (const entry of body.entry || []) {
       for (const change of entry.changes || []) {
         if (change.field === 'comments' && change.value?.text) {
+           const igUserId = entry.id;
           const commentId = change.value.id;
           const commentText = change.value.text;
           const username = change.value.from?.username || 'ig_user';
@@ -222,7 +224,7 @@ app.post('/api/webhook', async (req, res) => {
             });
 
             if (brand.isLiveMode && brand.metaAccessToken) {
-              await executeMetaAction(commentId, log, brand.metaAccessToken);
+              await executeMetaAction(commentId, log, brand.metaAccessToken, igUserId);
             }
           } catch (err) {
             console.error('Webhook AI Processing Error:', err);
