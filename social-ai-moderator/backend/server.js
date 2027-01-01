@@ -2,7 +2,7 @@ require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const mongoose = require('mongoose');
@@ -10,6 +10,7 @@ const { GoogleGenAI } = require('@google/genai');
 const { User, Brand, CommentLog } = require('./models');
 
 const app = express();
+app.set('trust proxy', 1);
 const JWT_SECRET = process.env.JWT_SECRET || 'fallback_dev_secret_change_in_prod';
 
 // Security Middlewares
@@ -96,7 +97,7 @@ async function processCommentWithAI({ userId, platform, username, commentText, i
     });
   } catch (err) {
     response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+      model: 'gemini-2.5-flash',
       contents: prompt,
       config
     });
@@ -166,7 +167,15 @@ app.post('/api/auth/signup', async (req, res) => {
 
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await User.create({ name, email, passwordHash });
-    await Brand.create({ userId: user._id });
+
+    // Migrate legacy brand settings if they exist without a userId
+    const legacyBrand = await Brand.findOne({ userId: { $exists: false } });
+    if (legacyBrand) {
+      legacyBrand.userId = user._id;
+      await legacyBrand.save();
+    } else {
+      await Brand.create({ userId: user._id });
+    }
 
     const token = jwt.sign({ userId: user._id }, JWT_SECRET, { expiresIn: '7d' });
     res.json({ token, user: { id: user._id, name: user.name, email: user.email } });
@@ -288,9 +297,12 @@ app.post('/api/webhook', async (req, res) => {
 
     for (const entry of body.entry || []) {
       const igUserId = entry.id;
-      let brand = await Brand.findOne({ igBusinessAccountId: igUserId, isLiveMode: true });
-      if (!brand) brand = await Brand.findOne({ isLiveMode: true });
-      if (!brand) continue;
+      let brand = await Brand.findOne({ igBusinessAccountId: igUserId, isLiveMode: true, userId: { $exists: true } });
+      if (!brand) brand = await Brand.findOne({ isLiveMode: true, userId: { $exists: true } });
+      if (!brand) {
+        console.log('Webhook ignored: No logged-in user has saved Live Mode yet.');
+        continue;
+      }
 
       for (const change of entry.changes || []) {
         if (change.field === 'comments' && change.value?.text) {
