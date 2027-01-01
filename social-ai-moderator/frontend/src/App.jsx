@@ -4,17 +4,36 @@ import './App.css';
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
 function App() {
-  // Brand & Product Catalog State
+  // Auth State
+  const [token, setToken] = useState(localStorage.getItem('c2c_token') || '');
+  const [user, setUser] = useState(() => {
+    const saved = localStorage.getItem('c2c_user');
+    return saved ? JSON.parse(saved) : null;
+  });
+  const [authMode, setAuthMode] = useState('login');
+  const [authName, setAuthName] = useState('');
+  const [authEmail, setAuthEmail] = useState('');
+  const [authPassword, setAuthPassword] = useState('');
+  const [authError, setAuthError] = useState('');
+  const [authLoading, setAuthLoading] = useState(false);
+
+  // Toast Notification
+  const [toast, setToast] = useState('');
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(''), 3200);
+  };
+
+  // Brand & Meta Integration State
   const [brandName, setBrandName] = useState('');
   const [brandVoice, setBrandVoice] = useState('');
   const [knowledgeBase, setKnowledgeBase] = useState('');
   const [products, setProducts] = useState([]);
-  const [savingBrand, setSavingBrand] = useState(false);
-
-  // Meta Live Integration State
+  const [igBusinessAccountId, setIgBusinessAccountId] = useState('');
   const [metaAccessToken, setMetaAccessToken] = useState('');
-  const [metaVerifyToken, setMetaVerifyToken] = useState('comment2cart_secret_2026');
+  const [hasAccessToken, setHasAccessToken] = useState(false);
   const [isLiveMode, setIsLiveMode] = useState(false);
+  const [savingBrand, setSavingBrand] = useState(false);
 
   // New Product Form State
   const [prodName, setProdName] = useState('');
@@ -27,50 +46,92 @@ function App() {
   const [username, setUsername] = useState('rohan_sharma');
   const [commentText, setCommentText] = useState('');
   const [loading, setLoading] = useState(false);
+  const [bulkLoading, setBulkLoading] = useState(false);
 
   // Logs & Filter State
   const [logs, setLogs] = useState([]);
   const [filter, setFilter] = useState('ALL');
 
-  const fetchBrand = async () => {
+  const authHeaders = () => ({
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`
+  });
+
+  const handleLogout = () => {
+    localStorage.removeItem('c2c_token');
+    localStorage.removeItem('c2c_user');
+    setToken('');
+    setUser(null);
+    setLogs([]);
+  };
+
+  const handleAuthSubmit = async (e) => {
+    e.preventDefault();
+    setAuthError('');
+    setAuthLoading(true);
     try {
-      const res = await fetch(`${API_URL}/brand`);
+      const endpoint = authMode === 'login' ? '/auth/login' : '/auth/signup';
+      const body = authMode === 'login'
+        ? { email: authEmail, password: authPassword }
+        : { name: authName, email: authEmail, password: authPassword };
+
+      const res = await fetch(`${API_URL}${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
       const data = await res.json();
-      setBrandName(data.brandName || '');
-      setBrandVoice(data.brandVoice || '');
-      setKnowledgeBase(data.knowledgeBase || '');
-      setProducts(data.products || []);
-      setMetaAccessToken(data.metaAccessToken || '');
-      setMetaVerifyToken(data.metaVerifyToken || 'comment2cart_secret_2026');
-      setIsLiveMode(Boolean(data.isLiveMode));
+      if (!res.ok) throw new Error(data.error || 'Authentication failed');
+
+      localStorage.setItem('c2c_token', data.token);
+      localStorage.setItem('c2c_user', JSON.stringify(data.user));
+      setToken(data.token);
+      setUser(data.user);
+      showToast(`Welcome back, ${data.user.name}!`);
     } catch (err) {
-      console.error('Error fetching brand:', err);
+      setAuthError(err.message);
     }
+    setAuthLoading(false);
+  };
+
+  const fetchBrand = async () => {
+    if (!token) return;
+    const res = await fetch(`${API_URL}/brand`, { headers: authHeaders() });
+    if (res.status === 401) return handleLogout();
+    const data = await res.json();
+    setBrandName(data.brandName || '');
+    setBrandVoice(data.brandVoice || '');
+    setKnowledgeBase(data.knowledgeBase || '');
+    setProducts(data.products || []);
+    setIgBusinessAccountId(data.igBusinessAccountId || '');
+    setMetaAccessToken(data.metaAccessToken || '');
+    setHasAccessToken(Boolean(data.hasAccessToken));
+    setIsLiveMode(Boolean(data.isLiveMode));
   };
 
   const fetchLogs = async () => {
-    try {
-      const res = await fetch(`${API_URL}/logs`);
-      const data = await res.json();
-      setLogs(data);
-    } catch (err) {
-      console.error('Error fetching logs:', err);
-    }
+    if (!token) return;
+    const res = await fetch(`${API_URL}/logs`, { headers: authHeaders() });
+    if (res.status === 401) return handleLogout();
+    const data = await res.json();
+    setLogs(Array.isArray(data) ? data : []);
   };
 
   useEffect(() => {
-    fetchBrand();
-    fetchLogs();
-  }, []);
+    if (token) {
+      fetchBrand();
+      fetchLogs();
+    }
+  }, [token]);
 
   const handleAddProduct = () => {
     if (!prodName || !prodPrice || !prodLink) return;
-    const newProd = { name: prodName, price: prodPrice, link: prodLink, promoCode: prodCode };
-    setProducts([...products, newProd]);
+    setProducts([...products, { name: prodName, price: prodPrice, link: prodLink, promoCode: prodCode }]);
     setProdName('');
     setProdPrice('');
     setProdLink('');
     setProdCode('');
+    showToast('Product added to list — click Save Settings to persist');
   };
 
   const handleRemoveProduct = (index) => {
@@ -81,22 +142,24 @@ function App() {
     e.preventDefault();
     setSavingBrand(true);
     try {
-      await fetch(`${API_URL}/brand`, {
+      const res = await fetch(`${API_URL}/brand`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify({
           brandName,
           brandVoice,
           knowledgeBase,
           products,
+          igBusinessAccountId,
           metaAccessToken,
-          metaVerifyToken,
           isLiveMode
         })
       });
-      alert('Brand Brain, Catalog & Live Meta Settings Saved!');
+      if (!res.ok) throw new Error('Save failed');
+      await fetchBrand();
+      showToast('Brand Brain & Meta Security Settings Saved');
     } catch  {
-      alert('Failed to save settings!');
+      showToast('Failed to save settings');
     }
     setSavingBrand(false);
   };
@@ -108,285 +171,461 @@ function App() {
     try {
       const res = await fetch(`${API_URL}/analyze-comment`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders(),
         body: JSON.stringify({ platform, username, commentText })
       });
       if (!res.ok) throw new Error('API Error');
       const newLog = await res.json();
       setLogs([newLog, ...logs]);
       setCommentText('');
+      showToast(`AI Executed: ${newLog.action}`);
     } catch  {
-      alert('Error processing comment! Check backend server.');
+      showToast('AI analysis failed — check connection');
     }
     setLoading(false);
   };
 
-  const handleClearLogs = async () => {
-    if (!window.confirm('Clear all comment logs?')) return;
-    await fetch(`${API_URL}/logs`, { method: 'DELETE' });
-    setLogs([]);
+  const handleBulkSimulate = async () => {
+    setBulkLoading(true);
+    showToast('Running 5-comment stress test...');
+    try {
+      const res = await fetch(`${API_URL}/bulk-simulate`, {
+        method: 'POST',
+        headers: authHeaders()
+      });
+      if (!res.ok) throw new Error('Bulk failed');
+      const newLogs = await res.json();
+      setLogs([...newLogs.reverse(), ...logs]);
+      showToast(`Stress test complete: ${newLogs.length} comments processed`);
+    } catch  {
+      showToast('Bulk test failed');
+    }
+    setBulkLoading(false);
   };
 
-  // Analytics Calculations
-  const totalModerated = logs.length;
-  const spamBlocked = logs.filter(l => l.action === 'HIDE').length;
-  const leadsTriggered = logs.filter(l => l.action === 'DM_AND_REPLY').length;
-  const publicReplies = logs.filter(l => l.action === 'REPLY').length;
+  const handleExportCSV = () => {
+    const leads = logs.filter((l) => l.action === 'DM_AND_REPLY');
+    if (leads.length === 0) return showToast('No leads (DMs) to export yet');
 
-  const filteredLogs = filter === 'ALL' ? logs : logs.filter(l => l.action === filter);
+    const headers = ['Username', 'Platform', 'Comment', 'Matched Product', 'DM Sent', 'Timestamp'];
+    const rows = leads.map((l) => [
+      `"${l.username}"`,
+      `"${l.platform}"`,
+      `"${(l.commentText || '').replace(/"/g, '""')}"`,
+      `"${l.matchedProduct || ''}"`,
+      `"${(l.privateDM || '').replace(/"/g, '""')}"`,
+      `"${new Date(l.createdAt).toLocaleString()}"`
+    ]);
 
-  return (
-    <div className="container">
-      <div className="header">
-        <div>
-          <h1>Comment2Cart AI</h1>
-          <p style={{ color: '#94a3b8', fontSize: '0.9rem' }}>
-            Autonomous Comment Moderation, Product Matching & DM Lead Capture
-          </p>
-        </div>
-        <span className="badge">
-          {isLiveMode ? '🟢 Live Instagram Connected' : '🟡 Simulator Mode'}
-        </span>
-      </div>
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `${brandName || 'comment2cart'}_leads.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    showToast(`Exported ${leads.length} leads to CSV`);
+  };
 
-      {/* Live ROI & Moderation Analytics Bar */}
-      <div className="stats-grid">
-        <div className="stat-card">
-          <span>Total Moderated</span>
-          <h3>{totalModerated}</h3>
-        </div>
-        <div className="stat-card leads">
-          <span>Hot Leads (DMs Sent)</span>
-          <h3>{leadsTriggered}</h3>
-        </div>
-        <div className="stat-card replies">
-          <span>Queries Answered</span>
-          <h3>{publicReplies}</h3>
-        </div>
-        <div className="stat-card blocked">
-          <span>Spam / Toxic Hidden</span>
-          <h3>{spamBlocked}</h3>
-        </div>
-      </div>
+  const handleClearLogs = async () => {
+    if (!window.confirm('Clear all comment logs for your account?')) return;
+    await fetch(`${API_URL}/logs`, { method: 'DELETE', headers: authHeaders() });
+    setLogs([]);
+    showToast('Logs cleared');
+  };
 
-      <div className="grid">
-        {/* Column 1: Brand Brain, Catalog & Live Meta Connect */}
-        <div className="card">
-          <div className="card-header">
-            <h2>1. Brand Brain & Meta API</h2>
-          </div>
-          <form onSubmit={handleSaveBrand} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            {/* Live Instagram / Meta Integration Box */}
-            <div className="meta-box">
-              <strong style={{ fontSize: '0.88rem', color: '#38bdf8' }}>
-                🔗 Live Instagram / Meta Connect
-              </strong>
+  // ================= AUTH SCREEN VIEW =================
+  if (!token) {
+    return (
+      <>
+        <div className="m-stripe" />
+        <div className="auth-wrapper">
+          <div className="auth-card">
+            <div className="auth-brand">
+              <div className="brand-mark">C2C</div>
               <div>
-                <label>Meta / Instagram Access Token</label>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>Comment2Cart AI</h2>
+                <span style={{ fontSize: '0.75rem', color: '#38bdf8' }}>Enterprise Social Commerce Engine</span>
+              </div>
+            </div>
+            <p className="auth-subtitle">
+              Sign in to manage your brand voice, Instagram webhooks, and automated DM conversion funnels.
+            </p>
+
+            <div className="auth-tabs">
+              <button
+                type="button"
+                className={`auth-tab ${authMode === 'login' ? 'active' : ''}`}
+                onClick={() => { setAuthMode('login'); setAuthError(''); }}
+              >
+                Sign In
+              </button>
+              <button
+                type="button"
+                className={`auth-tab ${authMode === 'signup' ? 'active' : ''}`}
+                onClick={() => { setAuthMode('signup'); setAuthError(''); }}
+              >
+                Create Account
+              </button>
+            </div>
+
+            {authError && <div className="error-banner">{authError}</div>}
+
+            <form onSubmit={handleAuthSubmit} className="form-stack">
+              {authMode === 'signup' && (
+                <div className="field-group">
+                  <label>Full Name / Agency Name</label>
+                  <input
+                    placeholder="e.g., Piyush Sharma"
+                    value={authName}
+                    onChange={(e) => setAuthName(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
+              <div className="field-group">
+                <label>Work Email</label>
+                <input
+                  type="email"
+                  placeholder="you@brand.com"
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label>Password (min 6 characters)</label>
                 <input
                   type="password"
-                  placeholder="Paste your Meta Access Token here..."
-                  value={metaAccessToken}
-                  onChange={(e) => setMetaAccessToken(e.target.value)}
+                  placeholder="••••••••"
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  required
                 />
               </div>
-              <label className="toggle-row">
-                <input
-                  type="checkbox"
-                  checked={isLiveMode}
-                  onChange={(e) => setIsLiveMode(e.target.checked)}
-                />
-                <span>Enable Real Auto-Reply, Hide & DM on Instagram</span>
-              </label>
+              <button type="submit" className="btn btn-primary" disabled={authLoading} style={{ marginTop: '6px' }}>
+                {authLoading ? 'Authenticating...' : authMode === 'login' ? 'Access Command Center' : 'Launch Workspace'}
+              </button>
+            </form>
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  // ================= DASHBOARD VIEW =================
+  const totalModerated = logs.length;
+  const leadsTriggered = logs.filter((l) => l.action === 'DM_AND_REPLY').length;
+  const publicReplies = logs.filter((l) => l.action === 'REPLY').length;
+  const spamBlocked = logs.filter((l) => l.action === 'HIDE').length;
+
+  const filteredLogs = filter === 'ALL' ? logs : logs.filter((l) => l.action === filter);
+
+  return (
+    <>
+      <div className="m-stripe" />
+      <div className="container">
+        {/* Top Navigation Bar */}
+        <header className="topbar">
+          <div className="topbar-left">
+            <div className="brand-mark">C2C</div>
+            <div className="topbar-title">
+              <h1>
+                Comment2Cart AI
+                <span className="version-pill">M-Series v3.0</span>
+              </h1>
+              <p>Autonomous Comment Moderation, Intent Matching & Instagram DM Conversion</p>
+            </div>
+          </div>
+
+          <div className="topbar-right">
+            <div className="status-indicator">
+              <span className={`status-dot ${isLiveMode && hasAccessToken ? 'live' : ''}`} />
+              <span>{isLiveMode && hasAccessToken ? 'Instagram Live Active' : 'Sandbox Mode'}</span>
             </div>
 
-            <div>
-              <label>Brand Name</label>
-              <input value={brandName} onChange={(e) => setBrandName(e.target.value)} required />
-            </div>
-            <div>
-              <label>Brand Voice / Tone</label>
-              <input value={brandVoice} onChange={(e) => setBrandVoice(e.target.value)} required />
-            </div>
-            <div>
-              <label>General Policies (Shipping, Returns, COD)</label>
-              <textarea
-                rows="2"
-                value={knowledgeBase}
-                onChange={(e) => setKnowledgeBase(e.target.value)}
-                required
-              />
-            </div>
-
-            <div>
-              <label>Product Catalog ({products.length} items)</label>
-              <div className="product-list">
-                {products.map((p, idx) => (
-                  <div key={idx} className="product-item">
-                    <div>
-                      <strong>{p.name}</strong> • {p.price}
-                      <div style={{ color: '#94a3b8', fontSize: '0.75rem' }}>
-                        {p.link} {p.promoCode && `(Code: ${p.promoCode})`}
-                      </div>
-                    </div>
-                    <button type="button" className="btn-danger" onClick={() => handleRemoveProduct(idx)}>✕</button>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Add New Product Mini Form */}
-            <div className="product-add-grid">
-              <input placeholder="Product Name" value={prodName} onChange={(e) => setProdName(e.target.value)} />
-              <input placeholder="Price (e.g. Rs. 499)" value={prodPrice} onChange={(e) => setProdPrice(e.target.value)} />
-              <input placeholder="Order Link" value={prodLink} onChange={(e) => setProdLink(e.target.value)} />
-              <input placeholder="Promo Code (Optional)" value={prodCode} onChange={(e) => setProdCode(e.target.value)} />
-              <button type="button" className="btn-secondary" style={{ gridColumn: 'span 2' }} onClick={handleAddProduct}>
-                + Add Product to Catalog
+            <div className="user-pill">
+              <span>{user?.name || user?.email}</span>
+              <button type="button" className="btn btn-danger-ghost btn-sm" onClick={handleLogout}>
+                Logout
               </button>
             </div>
-
-            <button type="submit" disabled={savingBrand}>
-              {savingBrand ? 'Saving...' : 'Save All Settings'}
-            </button>
-          </form>
-        </div>
-
-        {/* Column 2: Social Ad Simulator */}
-        <div className="card">
-          <div className="card-header">
-            <h2>2. Live Social Ad Simulator</h2>
           </div>
-          <div className="ad-post">
-            <div className="ad-header">
-              <span><strong>{brandName || 'Brand'}</strong> • Sponsored</span>
-              <span>{platform}</span>
-            </div>
-            <div className="ad-banner">
-              <h3>✨ Skincare Sale Live Now!</h3>
-              <p style={{ fontSize: '0.85rem', opacity: 0.9 }}>
-                Ask about any product below for instant link & discount code!
-              </p>
-            </div>
+        </header>
+
+        {/* KPI Analytics Row */}
+        <section className="stats-grid">
+          <div className="stat-card">
+            <div className="stat-header"><span>Total Moderated</span><span>📊</span></div>
+            <div className="stat-value">{totalModerated}</div>
           </div>
-
-          <form onSubmit={handleSimulateComment} style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <div style={{ flex: 1 }}>
-                <label>Platform</label>
-                <select value={platform} onChange={(e) => setPlatform(e.target.value)}>
-                  <option value="Instagram">Instagram</option>
-                  <option value="Facebook">Facebook</option>
-                  <option value="TikTok">TikTok</option>
-                </select>
-              </div>
-              <div style={{ flex: 1 }}>
-                <label>Commenter Username</label>
-                <input value={username} onChange={(e) => setUsername(e.target.value)} required />
-              </div>
-            </div>
-
-            <div>
-              <label>Post a Test Comment</label>
-              <input
-                placeholder="e.g., Moisturizer ka price kya hai? / Serum link?"
-                value={commentText}
-                onChange={(e) => setCommentText(e.target.value)}
-                required
-              />
-            </div>
-
-            <div>
-              <label>Quick Test Prompts:</label>
-              <div className="quick-tests">
-                <button type="button" className="chip" onClick={() => setCommentText('Hyaluronic moisturizer ka price aur link bhejo')}>
-                  🧴 Product Specific Lead
-                </button>
-                <button type="button" className="chip" onClick={() => setCommentText('Vitamin C serum par koi discount code hai?')}>
-                  💰 Serum Discount Lead
-                </button>
-                <button type="button" className="chip" onClick={() => setCommentText('Fake brand total waste of money!')}>
-                  🚫 Toxic/Spam
-                </button>
-                <button type="button" className="chip" onClick={() => setCommentText('Cash on delivery mil jayega kya?')}>
-                  ❓ Policy Query
-                </button>
-              </div>
-            </div>
-
-            <button type="submit" disabled={loading}>
-              {loading ? 'AI Analyzing & Matching...' : 'Post Comment & Trigger AI'}
-            </button>
-          </form>
-        </div>
-
-        {/* Column 3: Real-time AI Actions */}
-        <div className="card">
-          <div className="card-header">
-            <h2>3. AI Action Logs ({filteredLogs.length})</h2>
-            <div style={{ display: 'flex', gap: '6px' }}>
-              <button type="button" className="btn-secondary" onClick={fetchLogs}>↻ Refresh</button>
-              {logs.length > 0 && (
-                <button type="button" className="btn-danger" onClick={handleClearLogs}>Clear</button>
-              )}
-            </div>
+          <div className="stat-card leads">
+            <div className="stat-header"><span>Hot Leads (DMs Sent)</span><span>⚡</span></div>
+            <div className="stat-value">{leadsTriggered}</div>
           </div>
-
-          {/* Filter Tabs */}
-          <div className="filter-tabs">
-            {['ALL', 'DM_AND_REPLY', 'REPLY', 'HIDE'].map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                className={`tab ${filter === tab ? 'active' : ''}`}
-                onClick={() => setFilter(tab)}
-              >
-                {tab === 'ALL' ? 'All' : tab === 'DM_AND_REPLY' ? 'DMs Sent' : tab === 'REPLY' ? 'Replies' : 'Hidden'}
-              </button>
-            ))}
+          <div className="stat-card replies">
+            <div className="stat-header"><span>Queries Answered</span><span>💬</span></div>
+            <div className="stat-value">{publicReplies}</div>
           </div>
+          <div className="stat-card blocked">
+            <div className="stat-header"><span>Spam / Toxic Hidden</span><span>🛡️</span></div>
+            <div className="stat-value">{spamBlocked}</div>
+          </div>
+        </section>
 
-          <div className="logs-list">
-            {filteredLogs.length === 0 && (
-              <p style={{ color: '#64748b' }}>No logs found in this category.</p>
-            )}
-            {filteredLogs.map((log) => (
-              <div key={log._id} className="log-item">
-                <div className="log-top">
-                  <div>
-                    <strong>@{log.username}</strong>{' '}
-                    <span style={{ color: '#64748b', fontSize: '0.8rem' }}>({log.platform})</span>
-                    {log.isRealEvent && <span className="live-badge">LIVE IG</span>}
-                  </div>
-                  <span className={`action-tag ${log.action}`}>{log.action}</span>
+        {/* Main 3-Column Command Center */}
+        <main className="main-grid">
+          {/* Column 1: Brand Brain & Meta Security */}
+          <div className="panel">
+            <div className="panel-header">
+              <h2>1. Brand Brain & Meta API</h2>
+            </div>
+
+            <form onSubmit={handleSaveBrand} className="form-stack">
+              {/* Meta Live Connect Box */}
+              <div className="meta-connect-card">
+                <div className="meta-connect-header">
+                  <span>🔗 Instagram Graph API Connection</span>
+                  {hasAccessToken && <span style={{ fontSize: '0.7rem', color: '#34d399' }}>● Token Encrypted</span>}
                 </div>
-                <p style={{ color: '#cbd5e1' }}>"{log.commentText}"</p>
 
-                {log.matchedProduct && (
-                  <div className="product-badge">
-                    🎯 Matched: {log.matchedProduct}
-                  </div>
-                )}
+                <div className="field-group">
+                  <label>Instagram Business Account ID</label>
+                  <input
+                    placeholder="e.g., 17841480420263463"
+                    value={igBusinessAccountId}
+                    onChange={(e) => setIgBusinessAccountId(e.target.value)}
+                  />
+                </div>
 
-                {log.publicReply && (
-                  <div className="reply-box">
-                    <strong>Public Reply:</strong> {log.publicReply}
-                  </div>
-                )}
+                <div className="field-group">
+                  <label>Meta Access Token (Masked for Security)</label>
+                  <input
+                    type="password"
+                    placeholder="Paste EAA... token to update"
+                    value={metaAccessToken}
+                    onChange={(e) => setMetaAccessToken(e.target.value)}
+                  />
+                </div>
 
-                {log.privateDM && (
-                  <div className="dm-box">
-                    <strong>📩 Auto-DM Sent:</strong> {log.privateDM}
-                  </div>
-                )}
-
-                <p className="reason">AI Logic: {log.reason}</p>
+                <label className="switch-label">
+                  <input
+                    type="checkbox"
+                    checked={isLiveMode}
+                    onChange={(e) => setIsLiveMode(e.target.checked)}
+                  />
+                  <span>Enable Real Auto-Reply, Hide & DM on Instagram</span>
+                </label>
               </div>
-            ))}
+
+              <div className="field-group">
+                <label>Brand Name</label>
+                <input value={brandName} onChange={(e) => setBrandName(e.target.value)} required />
+              </div>
+
+              <div className="field-group">
+                <label>Brand Voice & Persona</label>
+                <input value={brandVoice} onChange={(e) => setBrandVoice(e.target.value)} required />
+              </div>
+
+              <div className="field-group">
+                <label>Policies & Knowledge Base (Shipping, Returns, COD)</label>
+                <textarea
+                  rows="2"
+                  value={knowledgeBase}
+                  onChange={(e) => setKnowledgeBase(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="field-group">
+                <label>Product Catalog ({products.length} items)</label>
+                <div className="product-list">
+                  {products.map((p, idx) => (
+                    <div key={idx} className="product-row">
+                      <div>
+                        <strong>{p.name}</strong> • {p.price}
+                        <div className="product-meta">
+                          {p.link} {p.promoCode && `• Code: ${p.promoCode}`}
+                        </div>
+                      </div>
+                      <button type="button" className="btn btn-danger-ghost btn-sm" onClick={() => handleRemoveProduct(idx)}>
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="product-add-box">
+                <input placeholder="Product Name" value={prodName} onChange={(e) => setProdName(e.target.value)} />
+                <input placeholder="Price (Rs. 599)" value={prodPrice} onChange={(e) => setProdPrice(e.target.value)} />
+                <input placeholder="Checkout Link" value={prodLink} onChange={(e) => setProdLink(e.target.value)} />
+                <input placeholder="Promo Code" value={prodCode} onChange={(e) => setProdCode(e.target.value)} />
+                <button type="button" className="btn btn-secondary btn-sm" style={{ gridColumn: 'span 2' }} onClick={handleAddProduct}>
+                  + Add Product to Catalog
+                </button>
+              </div>
+
+              <button type="submit" className="btn btn-primary" disabled={savingBrand}>
+                {savingBrand ? 'Encrypting & Saving...' : 'Save All Brand & API Settings'}
+              </button>
+            </form>
           </div>
-        </div>
+
+          {/* Column 2: Ad Sandbox & Stress Tester */}
+          <div className="panel">
+            <div className="panel-header">
+              <h2>2. Ad Comment Sandbox</h2>
+              <button
+                type="button"
+                className="btn btn-accent btn-sm"
+                onClick={handleBulkSimulate}
+                disabled={bulkLoading}
+              >
+                {bulkLoading ? 'Running...' : '⚡ Bulk Stress-Test (5)'}
+              </button>
+            </div>
+
+            <div className="ad-preview">
+              <div className="ad-preview-top">
+                <span><strong>{brandName || 'Your Brand'}</strong> • Sponsored Ad</span>
+                <span>{platform}</span>
+              </div>
+              <div className="ad-creative">
+                <h3>✨ Limited Edition Collection Live!</h3>
+                <p>Comment below with product name for instant checkout link & VIP discount.</p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSimulateComment} className="form-stack">
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div className="field-group">
+                  <label>Platform</label>
+                  <select value={platform} onChange={(e) => setPlatform(e.target.value)}>
+                    <option value="Instagram">Instagram</option>
+                    <option value="Facebook">Facebook</option>
+                  </select>
+                </div>
+                <div className="field-group">
+                  <label>Simulated User</label>
+                  <input value={username} onChange={(e) => setUsername(e.target.value)} required />
+                </div>
+              </div>
+
+              <div className="field-group">
+                <label>Test Comment</label>
+                <input
+                  placeholder="e.g., Serum ka price aur link DM karo..."
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="field-group">
+                <label>One-Click Scenarios</label>
+                <div className="chips-wrap">
+                  <button type="button" className="chip" onClick={() => setCommentText('Vitamin C serum ka price aur link bhejo')}>
+                    🧴 Product Lead
+                  </button>
+                  <button type="button" className="chip" onClick={() => setCommentText('Moisturizer par koi discount code milega?')}>
+                    🏷️ Discount Intent
+                  </button>
+                  <button type="button" className="chip" onClick={() => setCommentText('Fake brand total waste of money!')}>
+                    🚫 Toxic Comment
+                  </button>
+                  <button type="button" className="chip" onClick={() => setCommentText('Cash on delivery mil jayega kya?')}>
+                    📦 Policy Query
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" className="btn btn-primary" disabled={loading}>
+                {loading ? 'AI Analyzing Intent...' : 'Simulate Comment & Trigger AI'}
+              </button>
+            </form>
+          </div>
+
+          {/* Column 3: Live AI Execution Feed */}
+          <div className="panel">
+            <div className="panel-header">
+              <h2>3. AI Execution Feed ({filteredLogs.length})</h2>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={fetchLogs} title="Refresh Feed">
+                  ↻
+                </button>
+                <button type="button" className="btn btn-accent btn-sm" onClick={handleExportCSV}>
+                  📥 CSV
+                </button>
+                {logs.length > 0 && (
+                  <button type="button" className="btn btn-danger-ghost btn-sm" onClick={handleClearLogs}>
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="filter-bar">
+              {['ALL', 'DM_AND_REPLY', 'REPLY', 'HIDE'].map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  className={`filter-pill ${filter === tab ? 'active' : ''}`}
+                  onClick={() => setFilter(tab)}
+                >
+                  {tab === 'ALL' ? 'All Events' : tab === 'DM_AND_REPLY' ? 'DMs Sent' : tab === 'REPLY' ? 'Replies' : 'Hidden'}
+                </button>
+              ))}
+            </div>
+
+            <div className="logs-feed">
+              {filteredLogs.length === 0 && (
+                <p style={{ color: '#64748b', fontSize: '0.85rem', textAlign: 'center', padding: '24px 0' }}>
+                  No activity recorded in this category yet.
+                </p>
+              )}
+
+              {filteredLogs.map((log) => (
+                <div key={log._id} className="log-card">
+                  <div className="log-card-top">
+                    <div className="log-user">
+                      <span>@{log.username}</span>
+                      <span style={{ color: '#64748b', fontWeight: 400, fontSize: '0.76rem' }}>({log.platform})</span>
+                      {log.isRealEvent && <span className="badge-live">LIVE IG</span>}
+                    </div>
+                    <span className={`action-pill ${log.action}`}>{log.action}</span>
+                  </div>
+
+                  <p className="log-comment">"{log.commentText}"</p>
+
+                  {log.matchedProduct && (
+                    <span className="matched-tag">🎯 Matched: {log.matchedProduct}</span>
+                  )}
+
+                  {log.publicReply && (
+                    <div className="reply-bubble">
+                      <strong>Public Reply:</strong> {log.publicReply}
+                    </div>
+                  )}
+
+                  {log.privateDM && (
+                    <div className="dm-bubble">
+                      <strong>📩 Auto-DM Sent:</strong> {log.privateDM}
+                    </div>
+                  )}
+
+                  <div className="log-reason">AI Reasoning: {log.reason}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </main>
       </div>
-    </div>
+
+      {toast && <div className="toast-banner">{toast}</div>}
+    </>
   );
 }
 
