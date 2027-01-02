@@ -35,7 +35,11 @@
   padding: 0;
 }
 
-body {
+html, body {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
@@ -43,8 +47,18 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+#root {
+  width: 100%;
+  min-height: 100vh;
+  margin: 0;
+  padding: 0;
+  max-width: none !important;
+  text-align: left !important;
+}
+
 /* Auth Screen */
 .auth-wrapper {
+  width: 100%;
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -117,15 +131,17 @@ body {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
-/* SaaS Shell Layout */
+/* Full-Bleed SaaS Shell Layout */
 .saas-shell {
   display: flex;
+  width: 100%;
   min-height: 100vh;
 }
 
 /* Dark Navy Left Sidebar */
 .sidebar {
-  width: 260px;
+  width: 250px;
+  min-width: 250px;
   background: var(--sidebar-bg);
   color: #FFFFFF;
   padding: 24px 16px;
@@ -180,7 +196,7 @@ body {
   color: #CBD5E1;
   padding: 11px 14px;
   border-radius: 10px;
-  font-size: 0.88rem;
+  font-size: 0.87rem;
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
@@ -191,6 +207,7 @@ body {
   display: flex;
   align-items: center;
   gap: 10px;
+  white-space: nowrap;
 }
 
 .nav-item:hover {
@@ -313,12 +330,12 @@ body {
   color: #FCA5A5;
 }
 
-/* Main Workspace */
+/* Main Workspace - Full Width */
 .main-workspace {
   flex: 1;
-  padding: 28px 34px 48px;
-  max-width: 1400px;
-  overflow-x: hidden;
+  width: 100%;
+  min-width: 0;
+  padding: 28px 36px 48px;
 }
 
 @media (max-width: 960px) {
@@ -327,6 +344,7 @@ body {
   }
   .sidebar {
     width: 100%;
+    min-width: 100%;
     height: auto;
     position: static;
     padding: 16px;
@@ -549,6 +567,7 @@ body {
   border-radius: 14px;
   padding: 22px 24px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+  min-width: 0;
 }
 
 .panel-header {
@@ -580,7 +599,7 @@ body {
 
 .two-col-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1.25fr;
   gap: 20px;
   align-items: start;
 }
