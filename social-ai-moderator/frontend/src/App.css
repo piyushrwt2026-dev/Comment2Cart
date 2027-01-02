@@ -35,11 +35,7 @@
   padding: 0;
 }
 
-html, body {
-  width: 100%;
-  min-height: 100vh;
-  margin: 0;
-  padding: 0;
+body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
@@ -47,18 +43,8 @@ html, body {
   -webkit-font-smoothing: antialiased;
 }
 
-#root {
-  width: 100%;
-  min-height: 100vh;
-  margin: 0;
-  padding: 0;
-  max-width: none !important;
-  text-align: left !important;
-}
-
 /* Auth Screen */
 .auth-wrapper {
-  width: 100%;
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -131,17 +117,15 @@ html, body {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
 }
 
-/* Full-Bleed SaaS Shell Layout */
+/* SaaS Shell Layout */
 .saas-shell {
   display: flex;
-  width: 100%;
   min-height: 100vh;
 }
 
 /* Dark Navy Left Sidebar */
 .sidebar {
-  width: 250px;
-  min-width: 250px;
+  width: 260px;
   background: var(--sidebar-bg);
   color: #FFFFFF;
   padding: 24px 16px;
@@ -196,7 +180,7 @@ html, body {
   color: #CBD5E1;
   padding: 11px 14px;
   border-radius: 10px;
-  font-size: 0.87rem;
+  font-size: 0.88rem;
   font-weight: 500;
   cursor: pointer;
   text-decoration: none;
@@ -207,7 +191,6 @@ html, body {
   display: flex;
   align-items: center;
   gap: 10px;
-  white-space: nowrap;
 }
 
 .nav-item:hover {
@@ -330,12 +313,12 @@ html, body {
   color: #FCA5A5;
 }
 
-/* Main Workspace - Full Width */
+/* Main Workspace */
 .main-workspace {
   flex: 1;
-  width: 100%;
-  min-width: 0;
-  padding: 28px 36px 48px;
+  padding: 28px 34px 48px;
+  max-width: 1400px;
+  overflow-x: hidden;
 }
 
 @media (max-width: 960px) {
@@ -344,7 +327,6 @@ html, body {
   }
   .sidebar {
     width: 100%;
-    min-width: 100%;
     height: auto;
     position: static;
     padding: 16px;
@@ -567,7 +549,6 @@ html, body {
   border-radius: 14px;
   padding: 22px 24px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-  min-width: 0;
 }
 
 .panel-header {
@@ -599,7 +580,7 @@ html, body {
 
 .two-col-grid {
   display: grid;
-  grid-template-columns: 1fr 1.25fr;
+  grid-template-columns: 1fr 1fr;
   gap: 20px;
   align-items: start;
 }
