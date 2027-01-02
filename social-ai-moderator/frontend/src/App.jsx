@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, NavLink, Navigate } from 'react-router-dom';
 import { Analytics } from '@vercel/analytics/react';
+import { SpeedInsights } from "@vercel/speed-insights/react"
 import './App.css';
 import AuthPage from './pages/AuthPage';
 import Dashboard from './pages/Dashboard';
@@ -267,6 +268,7 @@ function App() {
 
       {toast && <div className="toast-banner">{toast}</div>}
       <Analytics />
+      <SpeedInsights/>
     </BrowserRouter>
   );
 }
