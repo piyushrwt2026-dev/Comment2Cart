@@ -47,10 +47,10 @@ export default function AuthPage({ API_URL, setToken, setUser, showToast }) {
         <div className="auth-brand">
           <div className="brand-mark">C2C</div>
           <div>
-            <h2 style={{ fontSize: '1.25rem', fontWeight: 700 }}>Comment2Cart AI</h2>
-            <span style={{ fontSize: '0.75rem', color: '#38bdf8' }}>
-              Enterprise Social Commerce Engine
-            </span>
+            <h2 style={{ fontSize: '1.25rem', fontWeight: 700, color: '#0F2137' }}>
+              Comment2Cart AI
+            </h2>
+            <span className="version-pill">v2.1 Enterprise</span>
           </div>
         </div>
         <p className="auth-subtitle">

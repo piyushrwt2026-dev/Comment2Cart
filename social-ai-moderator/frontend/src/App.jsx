@@ -78,10 +78,10 @@ function App() {
     }
   }, [token]);
 
+  const userInitial = (user?.name || 'U').charAt(0).toUpperCase();
+
   return (
     <BrowserRouter>
-      <div className="m-stripe" />
-
       {!token ? (
         <Routes>
           <Route
@@ -99,14 +99,14 @@ function App() {
         </Routes>
       ) : (
         <div className="saas-shell">
-          {/* Persistent Multi-Page Sidebar */}
+          {/* Persistent Dark Navy Sidebar */}
           <aside className="sidebar">
             <div>
               <div className="sidebar-brand">
                 <div className="brand-mark">C2C</div>
                 <div>
                   <h2>Comment2Cart AI</h2>
-                  <span>M-Series v3.0</span>
+                  <span className="version-pill">v2.1 Enterprise</span>
                 </div>
               </div>
 
@@ -114,45 +114,78 @@ function App() {
                 <NavLink
                   to="/dashboard"
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  style={{ textDecoration: 'none' }}
                 >
-                  <span>📊 Overview Dashboard</span>
+                  {({ isActive }) => (
+                    <>
+                      <span className="nav-item-left">
+                        <span>⊞</span>
+                        <span>Dashboard</span>
+                      </span>
+                      {isActive && <span className="nav-status-pill">ACTIVE</span>}
+                    </>
+                  )}
                 </NavLink>
 
                 <NavLink
                   to="/brand-brain"
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  style={{ textDecoration: 'none' }}
                 >
-                  <span>🧠 Brand Brain & Meta API</span>
-                </NavLink>
-
-                <NavLink
-                  to="/execution-feed"
-                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  style={{ textDecoration: 'none' }}
-                >
-                  <span>⚡ AI Execution Feed</span>
-                  <span className="nav-badge">{logs.length}</span>
+                  {({ isActive }) => (
+                    <>
+                      <span className="nav-item-left">
+                        <span>⚙</span>
+                        <span>Brand Brain & API</span>
+                      </span>
+                      {isActive && <span className="nav-status-pill">ACTIVE</span>}
+                    </>
+                  )}
                 </NavLink>
 
                 <NavLink
                   to="/sandbox"
                   className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
-                  style={{ textDecoration: 'none' }}
                 >
-                  <span>🧪 Ad Sandbox Tester</span>
+                  {({ isActive }) => (
+                    <>
+                      <span className="nav-item-left">
+                        <span>🧪</span>
+                        <span>AI Sandbox (Tester)</span>
+                      </span>
+                      {isActive && <span className="nav-status-pill">ACTIVE</span>}
+                    </>
+                  )}
+                </NavLink>
+
+                <NavLink
+                  to="/execution-feed"
+                  className={({ isActive }) => `nav-item ${isActive ? 'active' : ''}`}
+                >
+                  <>
+                    <span className="nav-item-left">
+                      <span>⚡</span>
+                      <span>AI Execution Feed</span>
+                    </span>
+                    <span className="nav-live-pill">● Live</span>
+                  </>
                 </NavLink>
               </nav>
             </div>
 
             <div className="sidebar-footer">
-              <div className="user-card-mini">
-                <strong>{user?.name || 'Workspace Owner'}</strong>
-                <span>{user?.email}</span>
+              <div className="user-profile-row">
+                <div className="user-avatar">{userInitial}</div>
+                <div className="user-info">
+                  <strong>{user?.name || 'Workspace Owner'}</strong>
+                  <span>{user?.email || 'Agency Admin'}</span>
+                </div>
               </div>
-              <button type="button" className="btn btn-danger-ghost btn-sm" onClick={handleLogout}>
-                Logout
+              <button
+                type="button"
+                className="logout-icon-btn"
+                onClick={handleLogout}
+                title="Logout"
+              >
+                ↪
               </button>
             </div>
           </aside>
